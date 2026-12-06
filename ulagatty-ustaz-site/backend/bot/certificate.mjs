@@ -23,6 +23,12 @@ const DARK = rgb(0.14, 0.14, 0.26);   // значения полей
 const WHITE = rgb(1, 1, 1);
 const CX = 430; // центр контентной области
 
+// Координаты и размер QR-кода (если нужно сдвинуть выше — увеличьте QR_Y)
+const QR_X = 75;
+const QR_Y = 460;
+const QR_SIZE = 68;
+const QR_PAD = 2;
+
 // тексты, которые различаются по типам документа.
 // cert — заголовок «CERTIFICATE» и вводная строка ВШИТЫ в бланк (ничего не перерисовываем).
 // congrat / thanks — перекрываем заголовок и вводную строку и рисуем свои.
@@ -31,6 +37,16 @@ const TYPES = {
   congrat: { title: "ҚҰТТЫҚТАУ", intro: (t) => `«ҰЛАҒАТТЫ ҰСТАЗ.КЗ» ақпаратты порталында «${t}» атты материалыңыздың жарияланғанымен шын жүректен құттықтаймыз!` },
   thanks:  { title: "АЛҒЫС ХАТ",  intro: (t) => `«ҰЛАҒАТТЫ ҰСТАЗ.КЗ» ақпаратты порталында «${t}» атты материалмен бөлісіп, білім саласына қосқан үлесіңіз үшін алғыс білдіреміз.` },
 };
+
+async function embedQrImage(pdf, qrData) {
+  if (!qrData) return null;
+  const buf = Buffer.isBuffer(qrData) ? qrData : Buffer.from(qrData);
+  try {
+    return await pdf.embedPng(buf);
+  } catch {
+    return await pdf.embedJpg(buf);
+  }
+}
 
 export async function makeCertificatePdf(d = {}) {
   const type = TYPES[d.type] ? d.type : "cert";
@@ -103,7 +119,14 @@ export async function makeCertificatePdf(d = {}) {
   if (d.date)   at(String(d.date), 556, 215, { font: bold, size: 12.5, color: DARK });
   if (d.number) at("№" + String(d.number).replace("-", " - "), 330, 198, { font: bold, size: 12.5, color: DARK });
 
-  if (d.qrPng) { const png = await pdf.embedPng(d.qrPng); page.drawImage(png, { x: 75, y: 444, width: 68, height: 68 }); }
+  // ----- новый QR поверх старого на то же место -----
+  if (d.qrPng) {
+    const qrImg = await embedQrImage(pdf, d.qrPng);
+    if (qrImg) {
+      cover(QR_X - QR_PAD, QR_Y - QR_PAD, QR_SIZE + QR_PAD * 2, QR_SIZE + QR_PAD * 2);
+      page.drawImage(qrImg, { x: QR_X, y: QR_Y, width: QR_SIZE, height: QR_SIZE });
+    }
+  }
 
   return Buffer.from(await pdf.save());
 }
